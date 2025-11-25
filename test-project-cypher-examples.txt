@@ -1,0 +1,86 @@
+# Test Project Cypher Query Examples
+# 실제 test-project에서 바로 사용 가능한 쿼리들
+
+## 1. 전체 프로젝트 구조 확인
+
+MATCH (n:CodeNode)
+WHERE n.project_id = '/Users/stoni/Projects/p2p/p2p-codegraph/test-project/src'
+RETURN 
+  n.node_type as Type,
+  count(n) as Count
+ORDER BY Count DESC
+
+## 2. UserController 전체 의존성 시각화
+
+MATCH (controller:CodeNode:Class {name: 'UserController'})
+WHERE controller.project_id = '/Users/stoni/Projects/p2p/p2p-codegraph/test-project/src'
+MATCH path = (controller)-[*1..3]-(related)
+RETURN path
+LIMIT 100
+
+## 3. 모든 Controller와 그들의 Service 의존성
+
+MATCH (controller:CodeNode:Class)
+WHERE controller.name CONTAINS 'Controller'
+  AND controller.project_id = '/Users/stoni/Projects/p2p/p2p-codegraph/test-project/src'
+
+OPTIONAL MATCH (controller)-[:CONTAINS]->(method:CodeNode:Method)
+OPTIONAL MATCH (method)-[:CALLS]->(serviceMethod:CodeNode:Method)
+OPTIONAL MATCH (service:CodeNode:Class)-[:CONTAINS]->(serviceMethod)
+WHERE service.name CONTAINS 'Service'
+
+RETURN 
+  controller.name as Controller,
+  collect(DISTINCT service.name) as Services,
+  count(DISTINCT method) as MethodCount
+
+## 4. AuthService가 사용하는 모든 클래스
+
+MATCH (authService:CodeNode:Class {name: 'AuthService'})
+WHERE authService.project_id = '/Users/stoni/Projects/p2p/p2p-codegraph/test-project/src'
+
+MATCH (authService)-[:CONTAINS]->(method)
+MATCH (method)-[:CALLS]->(targetMethod)
+MATCH (targetClass:CodeNode:Class)-[:CONTAINS]->(targetMethod)
+
+RETURN 
+  authService.name as Service,
+  collect(DISTINCT targetClass.name) as Dependencies
+
+## 5. User 모델을 사용하는 모든 Service
+
+MATCH (user:CodeNode:Class {name: 'User'})
+WHERE user.project_id = '/Users/stoni/Projects/p2p/p2p-codegraph/test-project/src'
+
+MATCH (service:CodeNode:Class)-[:CONTAINS]->()-[:CALLS]->()<-[:CONTAINS]-(user)
+WHERE service.name CONTAINS 'Service'
+
+RETURN 
+  user.name as Model,
+  collect(DISTINCT service.name) as UsedByServices
+
+## 6. Admin 클래스의 상속 관계
+
+MATCH (admin:CodeNode:Class {name: 'Admin'})
+WHERE admin.project_id = '/Users/stoni/Projects/p2p/p2p-codegraph/test-project/src'
+
+OPTIONAL MATCH (admin)-[:EXTENDS]->(parent:CodeNode:Class)
+OPTIONAL MATCH path = (admin)-[:EXTENDS*1..5]->(ancestor)
+
+RETURN 
+  admin.name as Class,
+  parent.name as DirectParent,
+  [node in nodes(path) | node.name] as InheritanceChain
+
+## 7. Validator 유틸리티 사용 현황
+
+MATCH (validator:CodeNode:Class {name: 'Validator'})
+WHERE validator.project_id = '/Users/stoni/Projects/p2p/p2p-codegraph/test-project/src'
+
+MATCH (user:CodeNode:Class)-[:CONTAINS]->()-[:CALLS]->()<-[:CONTAINS]-(validator)
+
+RETURN 
+  validator.name as Utility,
+  collect(DISTINCT user.name) as UsedBy,
+  count(DISTINCT user) as UsageCount
+
